@@ -1,0 +1,59 @@
+# Render deployment. Connect this repo at https://render.com → New → Blueprint.
+#
+# Read the disk note below before using this for real patients.
+services:
+  - type: web
+    name: npmediconnect-ai
+    runtime: python
+    plan: free                    # change to "starter" to stop it sleeping
+    region: singapore             # closest Render region to India
+    buildCommand: pip install -r requirements.txt
+    startCommand: python run.py
+    healthCheckPath: /health
+    envVars:
+      # Bind all interfaces — Render routes to the container, not to loopback.
+      - key: NPMC_HOST
+        value: 0.0.0.0
+      # Render injects PORT itself; config.py prefers it over NPMC_PORT.
+
+      - key: NPMC_ALLOWED_ORIGINS
+        value: https://npmediconnect.com,https://www.npmediconnect.com
+      - key: NPMC_COOKIE_SECURE
+        value: "true"
+      - key: NPMC_PROXY_HOPS
+        value: "1"
+      - key: NPMC_SITE_URL
+        value: https://www.npmediconnect.com/
+
+      # Set these in the Render dashboard, not here — never commit secrets.
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: NPMC_PUBLIC_URL        # e.g. https://npmediconnect-ai.onrender.com
+        sync: false
+      - key: NPMC_ADMIN_PASSWORD
+        sync: false
+      - key: NPMC_SECRET_KEY        # signs cookies AND derives the report-encryption key
+        generateValue: true
+
+# ---------------------------------------------------------------------------
+# IMPORTANT — storage on the free plan
+#
+# Render's free tier has no persistent disk. The SQLite database and every
+# encrypted patient report live in the container's filesystem, which is wiped
+# on each deploy and each wake-from-sleep. Conversations, leads, handoffs and
+# uploaded medical reports WILL be lost.
+#
+# That is acceptable for a demo. It is not acceptable for real patients.
+# Before going live, either move to a paid plan and attach a disk:
+#
+#   plan: starter
+#   disk:
+#     name: npmc-data
+#     mountPath: /var/data
+#     sizeGB: 1
+#   # ...and set NPMC_DATA_DIR=/var/data
+#
+# or host on a VPS, where the disk is simply yours.
+# ---------------------------------------------------------------------------

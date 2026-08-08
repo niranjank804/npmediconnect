@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NP MediConnect — AI Console</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#f4f8f6;color:#12261f;
+       font-family:'Segoe UI',system-ui,-apple-system,Roboto,Arial,sans-serif;font-size:14px}
+  header{background:linear-gradient(135deg,#0f8a5f,#0b6b63);color:#fff;padding:16px 26px;
+         display:flex;align-items:center;gap:16px}
+  header h1{margin:0;font-size:17px;font-weight:650}
+  header .env{margin-left:auto;font-size:12px;opacity:.9}
+  nav{display:flex;gap:4px;padding:0 20px;background:#fff;border-bottom:1px solid #e3ece8;overflow-x:auto}
+  nav button{border:0;background:transparent;padding:14px 16px;font:inherit;font-size:13.5px;
+             color:#5b7268;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+  nav button.on{color:#0f8a5f;border-bottom-color:#0f8a5f;font-weight:600}
+  main{padding:22px 26px 60px;max-width:1400px;margin:0 auto}
+  .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));margin-bottom:22px}
+  .stat{background:#fff;border:1px solid #e3ece8;border-radius:10px;padding:16px 18px}
+  .stat b{display:block;font-size:26px;font-weight:650;color:#0b6b63;line-height:1.2}
+  .stat span{font-size:12px;color:#6b7f77}
+  .panel{background:#fff;border:1px solid #e3ece8;border-radius:10px;padding:18px;margin-bottom:18px}
+  .panel h2{margin:0 0 14px;font-size:15px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;color:#6b7f77;font-weight:600;padding:8px 10px;border-bottom:1px solid #e8efeb;
+     font-size:11.5px;text-transform:uppercase;letter-spacing:.4px}
+  td{padding:10px;border-bottom:1px solid #f0f5f2;vertical-align:top}
+  tr:hover td{background:#f9fcfb}
+  .pill{display:inline-block;padding:2px 9px;border-radius:11px;font-size:11px;font-weight:600}
+  .critical{background:#fde8e4;color:#b23a22}.high{background:#fdf0dc;color:#8a5a12}
+  .medium{background:#e7f1fd;color:#28558f}.low{background:#eef2f0;color:#67796f}
+  .ok{background:#e3f5ec;color:#0b6b63}
+  button.act{background:#0f8a5f;color:#fff;border:0;border-radius:8px;padding:9px 16px;
+             font:inherit;font-size:13px;cursor:pointer;margin-right:8px}
+  button.act.ghost{background:#fff;color:#0b6b63;border:1px solid #cfe2da}
+  button.act:disabled{opacity:.5;cursor:wait}
+  input[type=text],input[type=search]{border:1px solid #d9e6e0;border-radius:8px;padding:9px 12px;
+       font:inherit;font-size:13px;min-width:280px}
+  .thread{max-height:520px;overflow-y:auto;background:#f7faf9;border-radius:8px;padding:14px}
+  .turn{margin-bottom:12px;padding:10px 13px;border-radius:10px;font-size:13px;line-height:1.55;
+        white-space:pre-wrap;max-width:88%}
+  .turn.user{background:#e6f3ee;margin-left:auto}
+  .turn.assistant{background:#fff;border:1px solid #e8efeb}
+  .turn.system{background:#fff6e8;font-size:12px;color:#7a5a20}
+  .meta{font-size:11px;color:#7f9189;margin-top:6px}
+  .muted{color:#7f9189}
+  .empty{color:#8b9c95;padding:22px;text-align:center}
+  code{background:#f0f5f3;padding:1px 5px;border-radius:4px;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>NP MediConnect · AI Console</h1>
+  <div class="env" id="env"></div>
+</header>
+<nav id="tabs"></nav>
+<main id="view"><p class="empty">Loading…</p></main>
+
+<script>
+const TABS = [
+  ["overview","Overview"], ["conversations","Conversations"], ["leads","Leads"],
+  ["handoffs","Handoffs"], ["gaps","Knowledge gaps"], ["knowledge","Knowledge base"],
+  ["search","Citation audit"], ["audit","Audit log"],
+];
+let tab = "overview";
+
+const view = document.getElementById("view");
+const nav = document.getElementById("tabs");
+nav.innerHTML = TABS.map(([id,label]) =>
+  `<button data-tab="${id}">${label}</button>`).join("");
+nav.onclick = e => { const t = e.target.dataset.tab; if (t) { tab = t; render(); } };
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c =>
+  ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const when = ts => ts ? new Date(ts*1000).toLocaleString() : "—";
+const api = (path, opts) => fetch("/api/admin" + path, opts).then(r => {
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+});
+
+function markTab() {
+  [...nav.children].forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+}
+
+async function render() {
+  markTab();
+  view.innerHTML = '<p class="empty">Loading…</p>';
+  try { await RENDERERS[tab](); }
+  catch (e) { view.innerHTML = `<p class="empty">Could not load: ${esc(e.message)}</p>`; }
+}
+
+const RENDERERS = {
+  async overview() {
+    const s = await api("/stats");
+    document.getElementById("env").textContent =
+      (s.llm_configured ? "Claude connected" : "⚠ ANTHROPIC_API_KEY not set") +
+      ` · ${s.passages} passages indexed`;
+    const stat = (n, l) => `<div class="stat"><b>${n ?? "—"}</b><span>${l}</span></div>`;
+    view.innerHTML = `
+      <div class="grid">
+        ${stat(s.patients,"Patients")}${stat(s.conversations,"Conversations")}
+        ${stat(s.messages,"Messages")}${stat(s.leads_hot,"Hot leads")}
+        ${stat(s.handoffs_pending,"Pending handoffs")}${stat(s.escalations,"Escalated turns")}
+        ${stat(s.knowledge_gaps,"Knowledge gaps")}
+        ${stat(s.avg_confidence == null ? "—" : s.avg_confidence,"Avg confidence")}
+      </div>
+      <div class="panel">
+        <h2>Knowledge synchronisation</h2>
+        <p class="muted">${s.documents} active documents · ${s.passages} indexed passages ·
+          last crawl: ${s.last_crawl && s.last_crawl.at ? when(s.last_crawl.at) +
+          ` (${s.last_crawl.pages} pages, ${s.last_crawl.changed} changed)` : "not run yet"}</p>
+        <button class="act" id="crawl">Re-crawl website now</button>
+        <button class="act ghost" id="reindex">Rebuild index</button>
+      </div>`;
+    document.getElementById("crawl").onclick = async e => {
+      e.target.disabled = true; e.target.textContent = "Crawling…";
+      const r = await api("/crawl", {method:"POST"});
+      alert(`Crawled ${r.pages} pages, ${r.changed} updated.`); render();
+    };
+    document.getElementById("reindex").onclick = async e => {
+      e.target.disabled = true; e.target.textContent = "Rebuilding…";
+      const r = await api("/reindex", {method:"POST"});
+      alert(`Reindexed ${r.reindexed_documents} documents → ${r.passages} passages.`); render();
+    };
+  },
+
+  async conversations() {
+    const { conversations } = await api("/conversations");
+    view.innerHTML = `<div class="panel"><h2>Conversations</h2>${
+      conversations.length ? `<table><thead><tr>
+        <th>Patient</th><th>Lang</th><th>Turns</th><th>Escalated</th><th>Updated</th><th></th>
+      </tr></thead><tbody>${conversations.map(c => `<tr>
+        <td>${esc(c.display_name || "(anonymous)")}<div class="meta">${esc(c.id)}</div></td>
+        <td>${esc(c.language)}</td><td>${c.turns}</td>
+        <td>${c.escalations ? '<span class="pill high">'+c.escalations+'</span>' : '<span class="muted">—</span>'}</td>
+        <td>${when(c.updated_at)}</td>
+        <td><button class="act ghost" data-open="${esc(c.id)}">Open</button></td>
+      </tr>`).join("")}</tbody></table>` : '<p class="empty">No conversations yet.</p>'}
+      </div><div id="thread"></div>`;
+    view.querySelectorAll("[data-open]").forEach(b => b.onclick = () => openThread(b.dataset.open));
+  },
+
+  async leads() {
+    const { leads } = await api("/leads");
+    view.innerHTML = `<div class="panel"><h2>Lead queue</h2>${
+      leads.length ? `<table><thead><tr>
+        <th>Score</th><th>Patient</th><th>Treatment</th><th>Country</th>
+        <th>Missing</th><th>Next action</th><th>Updated</th>
+      </tr></thead><tbody>${leads.map(l => `<tr>
+        <td><span class="pill ${esc(l.priority)}">${l.score}</span></td>
+        <td>${esc(l.display_name || "(anonymous)")}<div class="meta">${esc(l.contact || "no contact yet")}</div></td>
+        <td>${esc(l.profile.treatment_required || "—")}</td>
+        <td>${esc(l.profile.country || "—")}</td>
+        <td class="muted">${l.missing.length ? esc(l.missing.join(", ")) : "complete"}</td>
+        <td>${esc(l.next_action)}</td>
+        <td>${when(l.updated_at)}</td>
+      </tr>`).join("")}</tbody></table>` : '<p class="empty">No leads yet.</p>'}</div>`;
+  },
+
+  async handoffs() {
+    const { handoffs } = await api("/handoffs");
+    view.innerHTML = `<div class="panel"><h2>Escalations to care managers</h2>${
+      handoffs.length ? handoffs.map(h => `
+        <div style="border-bottom:1px solid #f0f5f2;padding:14px 0">
+          <span class="pill ${h.reason==="emergency"?"critical":"high"}">${esc(h.reason)}</span>
+          <span class="muted" style="margin-left:10px">${when(h.created_at)}</span>
+          <div style="margin:8px 0"><b>${esc(h.payload?.patient?.name || "(anonymous)")}</b>
+            <span class="muted">${esc(h.payload?.patient?.contact || "no contact")}</span></div>
+          <div>${esc(h.summary || "").slice(0,400)}</div>
+          <div class="meta">Missing: ${esc((h.payload?.missing_information || []).join(", ") || "nothing")}
+            · Documents: ${(h.payload?.documents || []).length}</div>
+        </div>`).join("") : '<p class="empty">No escalations yet.</p>'}</div>`;
+  },
+
+  async gaps() {
+    const { gaps } = await api("/gaps");
+    view.innerHTML = `<div class="panel"><h2>Questions the knowledge base could not answer</h2>
+      <p class="muted">Each of these is a page worth writing. Add the content under
+      “Knowledge base”, and the assistant answers it from the next turn onward.</p>${
+      gaps.length ? `<table><thead><tr><th>Question</th><th>Lang</th><th>Asked</th>
+        <th>Confidence</th><th>Last seen</th></tr></thead><tbody>${gaps.map(g => `<tr>
+        <td>${esc(g.question)}</td><td>${esc(g.language)}</td><td>${g.hits}</td>
+        <td>${g.confidence.toFixed(2)}</td><td>${when(g.updated_at)}</td>
+      </tr>`).join("")}</tbody></table>` : '<p class="empty">No gaps recorded.</p>'}</div>`;
+  },
+
+  async knowledge() {
+    const { documents } = await api("/documents");
+    view.innerHTML = `
+      <div class="panel"><h2>Add knowledge</h2>
+        <p class="muted">PDF, DOCX, XLSX, CSV, TXT, MD or HTML — brochures, treatment pages,
+        price lists, hospital profiles, internal SOPs. Indexed immediately.</p>
+        <form id="up" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+          <input type="file" name="file" required>
+          <input type="text" name="title" placeholder="Title (optional)">
+          <input type="text" name="category" placeholder="Category" value="upload">
+          <button class="act" type="submit">Upload &amp; index</button>
+        </form></div>
+      <div class="panel"><h2>Sources (${documents.length})</h2>
+        <table><thead><tr><th>Title</th><th>Type</th><th>Reference</th><th>Chunks</th>
+          <th>Updated</th><th></th></tr></thead><tbody>${documents.map(d => `<tr>
+          <td>${esc(d.title)}</td>
+          <td><span class="pill ${d.source_type==="seed"?"ok":"low"}">${esc(d.source_type)}</span></td>
+          <td class="muted" style="word-break:break-all">${esc(d.source_ref)}</td>
+          <td>${d.chunks}</td><td>${when(d.updated_at)}</td>
+          <td>${d.active ? `<button class="act ghost" data-del="${esc(d.id)}">Remove</button>`
+                          : '<span class="muted">removed</span>'}</td>
+        </tr>`).join("")}</tbody></table></div>`;
+    document.getElementById("up").onsubmit = async e => {
+      e.preventDefault();
+      const btn = e.target.querySelector("button");
+      btn.disabled = true; btn.textContent = "Indexing…";
+      try {
+        const r = await fetch("/api/admin/documents/upload",
+          {method:"POST", body:new FormData(e.target)});
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.detail || "upload failed");
+        render();
+      } catch (err) { alert(err.message); btn.disabled = false; btn.textContent = "Upload & index"; }
+    };
+    view.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+      if (!confirm("Remove this source from the knowledge base?")) return;
+      await api("/documents/" + b.dataset.del, {method:"DELETE"});
+      render();
+    });
+  },
+
+  async search() {
+    view.innerHTML = `<div class="panel"><h2>Citation audit</h2>
+      <p class="muted">See exactly which passages the assistant would ground an answer on,
+      and how confident retrieval is.</p>
+      <form id="q" style="display:flex;gap:10px;margin-bottom:16px">
+        <input type="search" name="q" placeholder="e.g. how long is the medical visa valid" required>
+        <button class="act" type="submit">Search</button>
+      </form><div id="res"></div></div>`;
+    document.getElementById("q").onsubmit = async e => {
+      e.preventDefault();
+      const q = new FormData(e.target).get("q");
+      const data = await api("/search?q=" + encodeURIComponent(q));
+      document.getElementById("res").innerHTML = `
+        <p><b>Confidence:</b> <span class="pill ${data.confidence < 0.35 ? "high":"ok"}">
+          ${data.confidence}</span> ${data.confidence < 0.35
+            ? "— the assistant would escalate this to a care manager" : ""}</p>
+        ${data.results.map((r,i) => `<div style="border-bottom:1px solid #f0f5f2;padding:12px 0">
+          <b>[S${i+1}] ${esc(r.title)}${r.heading ? " — " + esc(r.heading) : ""}</b>
+          <span class="muted"> · score ${r.score}</span>
+          <div class="meta">${esc(r.source_type)} · ${esc(r.source_ref)}</div>
+          <div style="margin-top:6px">${esc(r.snippet)}…</div></div>`).join("") ||
+          '<p class="empty">Nothing matched.</p>'}`;
+    };
+  },
+
+  async audit() {
+    const { entries } = await api("/audit");
+    view.innerHTML = `<div class="panel"><h2>Audit log</h2>
+      <table><thead><tr><th>When</th><th>Actor</th><th>Action</th><th>Detail</th></tr></thead>
+      <tbody>${entries.map(e => `<tr><td>${when(e.created_at)}</td><td>${esc(e.actor)}</td>
+        <td>${esc(e.action)}</td>
+        <td class="muted"><code>${esc(JSON.stringify(e.detail)).slice(0,220)}</code></td>
+      </tr>`).join("")}</tbody></table></div>`;
+  },
+};
+
+async function openThread(id) {
+  const box = document.getElementById("thread");
+  box.innerHTML = '<p class="empty">Loading…</p>';
+  const data = await api("/conversations/" + id);
+  const p = data.patient || {};
+  box.innerHTML = `<div class="panel">
+    <h2>${esc(p.display_name || "(anonymous patient)")}</h2>
+    <p class="muted">${esc(p.contact || "no contact")} · ${esc(p.language || "en")}</p>
+    ${p.summary ? `<p><b>Case note:</b> ${esc(p.summary)}</p>` : ""}
+    <p class="muted"><code>${esc(JSON.stringify(p.profile || {}))}</code></p>
+    <div class="thread">${data.messages.map(m => `
+      <div class="turn ${esc(m.role)}">${esc(m.content)}
+        ${m.role === "assistant" ? `<div class="meta">confidence ${
+          m.confidence == null ? "—" : m.confidence} · ${
+          (m.citations || []).length} citation(s)</div>` : ""}
+      </div>`).join("")}</div></div>`;
+  box.scrollIntoView({behavior:"smooth"});
+}
+
+render();
+</script>
+</body>
+</html>

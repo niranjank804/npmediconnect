@@ -1,0 +1,30 @@
+# Caddy obtains and renews the HTTPS certificate automatically — no certbot,
+# no cron job, no manual renewal.
+
+__DOMAIN__ {
+	encode zstd gzip
+
+	# Streaming replies must not be buffered, or the patient waits for the whole
+	# answer instead of watching it arrive.
+	reverse_proxy 127.0.0.1:8040 {
+		flush_interval -1
+	}
+
+	# The admin dashboard is password-protected in the app, but there is no
+	# reason for search engines to index it.
+	header /admin* X-Robots-Tag "noindex, nofollow"
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	log {
+		output file /var/log/caddy/npmediconnect.log {
+			roll_size 20mb
+			roll_keep 5
+		}
+	}
+}

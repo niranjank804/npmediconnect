@@ -1,0 +1,34 @@
+[Unit]
+Description=NP MediConnect AI patient care advisor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__APP_USER__
+Group=__APP_USER__
+WorkingDirectory=__APP_DIR__
+ExecStart=__APP_DIR__/.venv/bin/python run.py
+Restart=always
+RestartSec=5
+
+# One process on purpose. The retrieval index lives in memory and the knowledge
+# re-sync runs on a background thread; extra workers would each hold their own
+# copy and each re-crawl the website. Scale by adding a queue, not workers.
+Environment=PYTHONUNBUFFERED=1
+# ProtectSystem=strict makes the app directory read-only, so don't try to write
+# .pyc files into it.
+Environment=PYTHONDONTWRITEBYTECODE=1
+
+# The service only ever needs its own directory.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=__APP_DIR__/data
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,18 @@
+# Secrets — API keys, and the key that decrypts patient reports.
+.env
+*.env
+!.env.example
+
+# Patient data: conversations, leads, and encrypted medical reports.
+data/
+newpw.txt
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS
+Thumbs.db
+.DS_Store

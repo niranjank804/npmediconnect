@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NP MediConnect — Admin</title>
+<style>
+  :root{
+    --bg:#f4f7f8; --panel:#fff; --ink:#12202b; --muted:#5b7183; --line:#dde6ea;
+    --brand:#0d7f7a; --brand-dark:#0a6360; --brand-soft:#e6f4f3;
+    --hi:#b4261f; --hi-soft:#fdeceb; --mid:#946100; --mid-soft:#fdf5e3;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0e1519; --panel:#141e24; --ink:#e7eef1; --muted:#93a6b2; --line:#25353d;
+      --brand:#2ea89f; --brand-dark:#2ea89f; --brand-soft:#122b2a;
+      --hi:#f08a84; --hi-soft:#2c1615; --mid:#e0b45a; --mid-soft:#2a2312;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  header{background:var(--panel);border-bottom:1px solid var(--line);padding:14px 22px;
+    display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+  header h1{margin:0;font-size:17px}
+  nav{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}
+  nav button{background:transparent;border:1px solid transparent;color:var(--muted);
+    padding:7px 12px;border-radius:8px;font:inherit;cursor:pointer}
+  nav button.on{background:var(--brand-soft);color:var(--brand-dark);font-weight:600}
+  main{padding:22px;max-width:1240px;margin:0 auto}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;
+    margin-bottom:22px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .card .n{font-size:26px;font-weight:650;letter-spacing:-.5px}
+  .card .l{font-size:12px;color:var(--muted);margin-top:2px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;
+    margin-bottom:16px}
+  .panel h2{margin:0 0 12px;font-size:15px}
+  .scroll{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px;min-width:640px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.4px}
+  tr.clickable{cursor:pointer}
+  tr.clickable:hover td{background:var(--brand-soft)}
+  .pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:600}
+  .p-high{background:var(--hi-soft);color:var(--hi)}
+  .p-medium{background:var(--mid-soft);color:var(--mid)}
+  .p-low{background:var(--brand-soft);color:var(--brand-dark)}
+  button.act{background:var(--brand);color:#fff;border:0;border-radius:8px;padding:7px 13px;
+    font:inherit;font-weight:600;cursor:pointer}
+  button.sm{padding:4px 9px;font-size:12px}
+  input,select{border:1px solid var(--line);border-radius:8px;padding:8px 11px;font:inherit;
+    background:var(--bg);color:var(--ink)}
+  .login{max-width:340px;margin:14vh auto;background:var(--panel);border:1px solid var(--line);
+    border-radius:14px;padding:26px}
+  .login input{width:100%;margin-bottom:10px}
+  .err{color:var(--hi);font-size:13px;min-height:18px}
+  .msg{border:1px solid var(--line);border-radius:10px;padding:11px 13px;margin-bottom:10px;
+    white-space:pre-wrap;font-size:13px}
+  .msg.user{background:var(--brand-soft)}
+  .msg .who{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;
+    margin-bottom:5px;font-weight:600}
+  .kv{font-size:12.5px;color:var(--muted)}
+  code{background:var(--bg);padding:1px 5px;border-radius:4px;font-size:12px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+
+<div id="login" class="login">
+  <h1 style="margin:0 0 4px;font-size:18px">NP MediConnect Admin</h1>
+  <p style="color:var(--muted);margin:0 0 16px;font-size:13px">Sign in to review conversations, leads and the knowledge base.</p>
+  <input id="u" placeholder="Username" autocomplete="username">
+  <input id="p" type="password" placeholder="Password" autocomplete="current-password">
+  <button class="act" style="width:100%" id="loginBtn">Sign in</button>
+  <p class="err" id="loginErr"></p>
+</div>
+
+<div id="app" class="hidden">
+  <header>
+    <h1>NP MediConnect Admin</h1>
+    <nav>
+      <button data-tab="overview" class="on">Overview</button>
+      <button data-tab="conversations">Conversations</button>
+      <button data-tab="leads">Leads</button>
+      <button data-tab="handoffs">Handoffs</button>
+      <button data-tab="knowledge">Knowledge</button>
+      <button data-tab="gaps">Gaps</button>
+      <button data-tab="audit">Audit</button>
+      <button id="logout">Sign out</button>
+    </nav>
+  </header>
+  <main id="view"></main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g,
+  c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const when = ts => ts ? new Date(ts * 1000).toLocaleString() : '—';
+let tab = 'overview';
+
+async function api(path, opts){
+  const res = await fetch(path, opts);
+  if (res.status === 401){ showLogin(); throw new Error('unauthenticated'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
+  return data;
+}
+
+function showLogin(){ $('login').classList.remove('hidden'); $('app').classList.add('hidden'); }
+function showApp(){ $('login').classList.add('hidden'); $('app').classList.remove('hidden'); }
+
+$('loginBtn').onclick = async () => {
+  $('loginErr').textContent = '';
+  try {
+    await api('/api/admin/login', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ username:$('u').value, password:$('p').value })
+    });
+    showApp(); render();
+  } catch (e){ $('loginErr').textContent = 'Invalid credentials.'; }
+};
+$('p').addEventListener('keydown', e => { if (e.key === 'Enter') $('loginBtn').click(); });
+$('logout').onclick = async () => { await fetch('/api/admin/logout',{method:'POST'}); showLogin(); };
+
+document.querySelectorAll('nav button[data-tab]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button[data-tab]').forEach(x => x.classList.remove('on'));
+  b.classList.add('on'); tab = b.dataset.tab; render();
+});
+
+const views = {};
+
+views.overview = async () => {
+  const s = await api('/api/admin/stats');
+  const card = (n,l) => `<div class="card"><div class="n">${n}</div><div class="l">${l}</div></div>`;
+  const crawl = s.last_crawl && s.last_crawl.at
+    ? `${s.last_crawl.pages} pages crawled, ${s.last_crawl.changed} changed — ${when(s.last_crawl.at)}`
+    : 'not run yet';
+  return `
+    <div class="cards">
+      ${card(s.patients,'Patients')}${card(s.conversations,'Conversations')}
+      ${card(s.messages,'Messages')}${card(s.leads_high,'High-priority leads')}
+      ${card(s.handoffs_pending,'Pending handoffs')}${card(s.gaps_open,'Knowledge gaps')}
+      ${card(s.documents,'Knowledge docs')}${card(s.chunks,'Indexed chunks')}
+      ${card(s.uploads,'Patient reports')}
+      ${card(s.avg_confidence != null ? Math.round(s.avg_confidence*100)+'%' : '—','Avg confidence')}
+    </div>
+    <div class="panel">
+      <h2>System</h2>
+      <p class="kv">Model: <code>${esc(s.model)}</code> ·
+        LLM ${s.llm_configured ? 'configured' : '<strong>NOT configured</strong> — running in degraded retrieval-only mode'} ·
+        Last knowledge sync: ${esc(crawl)}</p>
+    </div>
+    <div class="panel">
+      <h2>Test retrieval</h2>
+      <div class="row"><input id="q" placeholder="e.g. how much does bypass surgery cost"
+        style="flex:1;min-width:240px"><button class="act" id="go">Search</button></div>
+      <div id="sr" style="margin-top:12px"></div>
+    </div>`;
+};
+
+views.conversations = async () => {
+  const rows = await api('/api/admin/conversations');
+  if (!rows.length) return '<div class="panel">No conversations yet.</div>';
+  return `<div class="panel"><h2>Conversations</h2><div class="scroll"><table>
+    <tr><th>Patient</th><th>Language</th><th>Messages</th><th>Escalations</th><th>Updated</th></tr>
+    ${rows.map(r => `<tr class="clickable" data-conv="${esc(r.id)}">
+      <td>${esc(r.display_name || r.patient_id)}</td><td>${esc(r.language)}</td>
+      <td>${r.messages}</td>
+      <td>${r.escalations ? '<span class="pill p-high">'+r.escalations+'</span>' : '0'}</td>
+      <td>${when(r.updated_at)}</td></tr>`).join('')}
+  </table></div></div><div id="detail"></div>`;
+};
+
+views.leads = async () => {
+  const rows = await api('/api/admin/leads');
+  if (!rows.length) return '<div class="panel">No leads yet.</div>';
+  return `<div class="panel"><h2>Lead qualification</h2><div class="scroll"><table>
+    <tr><th>Patient</th><th>Score</th><th>Priority</th><th>Status</th>
+        <th>Next action</th><th>Missing</th></tr>
+    ${rows.map(r => `<tr>
+      <td>${esc(r.display_name || r.patient_id)}<div class="kv">${esc(r.profile.country || '')} ${esc(r.profile.treatment_required || '')}</div></td>
+      <td><strong>${r.score}</strong></td>
+      <td><span class="pill p-${esc(r.priority)}">${esc(r.priority)}</span></td>
+      <td><select data-lead="${esc(r.id)}">
+        ${['new','contacted','quoted','converted','lost'].map(s =>
+          `<option ${s===r.status?'selected':''}>${s}</option>`).join('')}
+      </select></td>
+      <td>${esc(r.next_action)}<div class="kv">${esc(r.reasons.join(' · '))}</div></td>
+      <td class="kv">${esc(r.missing.join(', ') || '—')}</td></tr>`).join('')}
+  </table></div></div>`;
+};
+
+views.handoffs = async () => {
+  const rows = await api('/api/admin/handoffs');
+  if (!rows.length) return '<div class="panel">No handoffs yet.</div>';
+  return rows.map(h => `<div class="panel">
+    <div class="row"><h2 style="margin:0">${esc(h.display_name || h.patient_id)}</h2>
+      <span class="pill p-${h.status==='pending'?'high':'low'}">${esc(h.status)}</span>
+      <span class="kv">${when(h.created_at)}</span>
+      ${h.status==='pending' ? `<button class="act sm" data-resolve="${esc(h.id)}"
+        style="margin-left:auto">Mark resolved</button>` : ''}</div>
+    <div class="msg">${esc(h.summary)}</div>
+    ${(h.payload.documents||[]).length ? '<p class="kv">Reports: ' +
+      h.payload.documents.map(d => `<a href="/api/admin/document/${esc(d.id)}/download">${esc(d.filename)}</a>`).join(', ') + '</p>' : ''}
+  </div>`).join('');
+};
+
+views.knowledge = async () => {
+  const rows = await api('/api/admin/knowledge');
+  return `<div class="panel"><h2>Add knowledge</h2>
+    <div class="row">
+      <input type="file" id="kf" accept=".pdf,.docx,.xlsx,.xlsm,.txt,.md,.csv,.json,.html,.htm">
+      <input id="kt" placeholder="Title (optional)">
+      <button class="act" id="ku">Upload &amp; index</button>
+      <button class="act" id="kc">Re-crawl website</button>
+      <button class="act" id="kr">Rebuild index</button>
+      <span class="kv" id="kstatus"></span>
+    </div></div>
+    <div class="panel"><h2>Knowledge base (${rows.length})</h2><div class="scroll"><table>
+      <tr><th>Title</th><th>Source</th><th>Chunks</th><th>Chars</th><th>Updated</th><th></th></tr>
+      ${rows.map(r => `<tr style="${r.active?'':'opacity:.45'}">
+        <td>${esc(r.title)}</td>
+        <td class="kv">${esc(r.source_type)} · ${esc(r.source_ref)}</td>
+        <td>${r.chunks}</td><td>${r.chars}</td><td>${when(r.updated_at)}</td>
+        <td>${r.active ? `<button class="act sm" data-off="${esc(r.id)}">Disable</button>` : 'disabled'}</td>
+      </tr>`).join('')}
+    </table></div></div>`;
+};
+
+views.gaps = async () => {
+  const rows = await api('/api/admin/gaps');
+  if (!rows.length) return '<div class="panel">No unanswered questions recorded. 🎉</div>';
+  return `<div class="panel"><h2>Unanswered questions &amp; knowledge gaps</h2>
+    <p class="kv">Questions the assistant could not ground in the knowledge base. Add content covering these, then resolve.</p>
+    <div class="scroll"><table>
+    <tr><th>Question</th><th>Asked</th><th>Confidence</th><th>Last seen</th><th></th></tr>
+    ${rows.map(r => `<tr><td>${esc(r.question)}</td><td>${r.hits}×</td>
+      <td>${Math.round(r.confidence*100)}%</td><td>${when(r.updated_at)}</td>
+      <td><button class="act sm" data-gap="${esc(r.id)}">Resolve</button></td></tr>`).join('')}
+  </table></div></div>`;
+};
+
+views.audit = async () => {
+  const rows = await api('/api/admin/audit');
+  return `<div class="panel"><h2>Audit log</h2><div class="scroll"><table>
+    <tr><th>When</th><th>Actor</th><th>Action</th><th>Detail</th></tr>
+    ${rows.map(r => `<tr><td>${when(r.created_at)}</td><td>${esc(r.actor)}</td>
+      <td>${esc(r.action)}</td><td class="kv">${esc(JSON.stringify(r.detail))}</td></tr>`).join('')}
+  </table></div></div>`;
+};
+
+async function render(){
+  const view = $('view');
+  view.innerHTML = '<div class="panel">Loading…</div>';
+  try { view.innerHTML = await views[tab](); }
+  catch (e){
+    if (e.message === 'unauthenticated') return;
+    view.innerHTML = `<div class="panel err">${esc(e.message)}</div>`; return;
+  }
+  wire();
+}
+
+function wire(){
+  const go = $('go');
+  if (go) go.onclick = async () => {
+    const data = await api('/api/admin/search', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ query: $('q').value })
+    });
+    $('sr').innerHTML = `<p class="kv">Confidence ${Math.round(data.confidence*100)}%</p>` +
+      (data.results.map(r => `<div class="msg"><div class="who">${esc(r.title)}${r.heading ? ' — '+esc(r.heading) : ''} · score ${r.score}</div>${esc(r.text)}</div>`).join('')
+       || '<div class="msg">No passages matched.</div>');
+  };
+
+  document.querySelectorAll('tr[data-conv]').forEach(tr => tr.onclick = async () => {
+    const d = await api('/api/admin/conversation/' + tr.dataset.conv);
+    const profile = Object.entries(d.patient.profile || {})
+      .map(([k,v]) => `<strong>${esc(k.replace(/_/g,' '))}:</strong> ${esc(v)}`).join(' · ') || 'none collected';
+    $('detail').innerHTML = `<div class="panel">
+      <h2>${esc(d.patient.display_name || d.patient.id)}</h2>
+      <p class="kv">${profile}</p>
+      ${d.patient.summary ? `<div class="msg"><div class="who">Long-term memory</div>${esc(d.patient.summary)}</div>` : ''}
+      ${(d.documents||[]).length ? '<p class="kv">Reports: ' + d.documents.map(x =>
+        `<a href="/api/admin/document/${esc(x.id)}/download">${esc(x.filename)}</a>`).join(', ') + '</p>' : ''}
+      <button class="act sm" data-forget="${esc(d.patient.id)}">Erase patient (GDPR)</button>
+      <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+      ${d.messages.map(m => `<div class="msg ${m.role==='user'?'user':''}">
+        <div class="who">${esc(m.role)}${m.confidence!=null ? ' · confidence '+Math.round(m.confidence*100)+'%' : ''}${m.escalated ? ' · ESCALATED' : ''}${m.agents.length ? ' · '+esc(m.agents.join(', ')) : ''}</div>
+        ${esc(m.content)}
+        ${m.citations.length ? `<div class="kv" style="margin-top:7px">Cited: ${m.citations.map(c => esc(c.title)+(c.heading?' — '+esc(c.heading):'')).join(' · ')}</div>` : ''}
+      </div>`).join('')}
+    </div>`;
+    wire();
+    $('detail').scrollIntoView({ behavior:'smooth' });
+  });
+
+  document.querySelectorAll('[data-forget]').forEach(b => b.onclick = async () => {
+    if (!confirm('Permanently erase this patient, their conversations and their reports?')) return;
+    await api('/api/admin/patient/' + b.dataset.forget, { method:'DELETE' });
+    render();
+  });
+  document.querySelectorAll('[data-resolve]').forEach(b => b.onclick = async () => {
+    await api('/api/admin/handoff/' + b.dataset.resolve + '/resolve', { method:'POST' }); render();
+  });
+  document.querySelectorAll('[data-gap]').forEach(b => b.onclick = async () => {
+    await api('/api/admin/gap/' + b.dataset.gap + '/resolve', { method:'POST' }); render();
+  });
+  document.querySelectorAll('[data-off]').forEach(b => b.onclick = async () => {
+    await api('/api/admin/knowledge/' + b.dataset.off + '/deactivate', { method:'POST' }); render();
+  });
+  document.querySelectorAll('select[data-lead]').forEach(s => s.onchange = async () => {
+    await api('/api/admin/lead/' + s.dataset.lead + '/status', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ status: s.value })
+    });
+  });
+
+  const ku = $('ku');
+  if (ku) ku.onclick = async () => {
+    const f = $('kf').files[0];
+    if (!f) { $('kstatus').textContent = 'Choose a file first.'; return; }
+    $('kstatus').textContent = 'Indexing ' + f.name + '…';
+    const form = new FormData();
+    form.append('file', f);
+    if ($('kt').value) form.append('title', $('kt').value);
+    try { await api('/api/admin/knowledge/upload', { method:'POST', body: form }); render(); }
+    catch (e){ $('kstatus').textContent = e.message; }
+  };
+  const kc = $('kc');
+  if (kc) kc.onclick = async () => {
+    $('kstatus').textContent = 'Crawling npmediconnect.com…';
+    const r = await api('/api/admin/knowledge/crawl', { method:'POST' });
+    $('kstatus').textContent = `${r.pages} pages, ${r.changed} changed`;
+    setTimeout(render, 900);
+  };
+  const kr = $('kr');
+  if (kr) kr.onclick = async () => {
+    $('kstatus').textContent = 'Rebuilding index…';
+    const r = await api('/api/admin/knowledge/reindex', { method:'POST' });
+    $('kstatus').textContent = `re-indexed ${r.documents} documents`;
+    setTimeout(render, 900);
+  };
+}
+
+(async function boot(){
+  try { await api('/api/admin/stats'); showApp(); render(); }
+  catch (e){ showLogin(); }
+})();
+</script>
+</body>
+</html>
